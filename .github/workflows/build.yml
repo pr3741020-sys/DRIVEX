@@ -11,48 +11,84 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: drivex-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   apk:
+    name: Build DRIVEX Android
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check project ZIP
+      - name: Check required secrets
+        env:
+          LICENSE: ${{ secrets.UNITY_LICENSE }}
+          EMAIL: ${{ secrets.UNITY_EMAIL }}
+          PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         run: |
-          test -f DRIVEX.zip || {
-            echo "::error::DRIVEX.zip not found"
+          if [ -z "$LICENSE" ] || [ -z "$EMAIL" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::Valid Unity Personal License and account credentials are required."
             exit 1
-          }
+          fi
 
       - name: Extract DRIVEX project
         run: |
+          test -f DRIVEX.zip || exit 1
           rm -rf DRIVEX
           unzip -q DRIVEX.zip
           test -f DRIVEX/ProjectSettings/ProjectVersion.txt
           test -d DRIVEX/Assets
+          test -f DRIVEX/Assets/Editor/Build.cs
+          test -f DRIVEX/Assets/Scenes/Main.unity
 
-      - name: Check Unity version
+      - name: Verify Unity version
         run: |
-          cat DRIVEX/ProjectSettings/ProjectVersion.txt
+          grep -q '^m_EditorVersion: 2022.3.62f1' \
+            DRIVEX/ProjectSettings/ProjectVersion.txt
 
       - name: Build Android APK
         uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
           projectPath: DRIVEX
-          unityVersion: 2022.3.62f2
+          unityVersion: 2022.3.62f1
           targetPlatform: Android
-          buildMethod: Build.Apk
+          buildMethod: Build.CI
           versioning: None
+          androidVersionCode: ${{ github.run_number }}
           allowDirtyBuild: true
+
+      - name: Verify APK
+        run: |
+          APK="DRIVEX/build/Android/DRIVEX.apk"
+
+          if [ ! -s "$APK" ]; then
+            echo "::error::DRIVEX APK was not generated."
+            exit 1
+          fi
+
+          unzip -tq "$APK"
+
+          CONTENTS=$(unzip -Z1 "$APK")
+
+          echo "$CONTENTS" | grep -qx 'AndroidManifest.xml'
+          echo "$CONTENTS" | grep -qx 'lib/armeabi-v7a/libil2cpp.so'
+          echo "$CONTENTS" | grep -qx 'lib/arm64-v8a/libil2cpp.so'
+
+          ls -lh "$APK"
 
       - name: Upload DRIVEX APK
         uses: actions/upload-artifact@v4
         with:
           name: DRIVEX-Android-APK
-          path: DRIVEX/DRIVEX.apk
+          path: DRIVEX/build/Android/DRIVEX.apk
           if-no-files-found: error
+          retention-days: 14

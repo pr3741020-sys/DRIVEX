@@ -23,8 +23,18 @@ jobs:
 
       - name: Game files taiyaar karein
         run: |
+          Z=$(find . -name '*.zip' | head -n 1)
+          if [ -z "$(find . -name game.js)" ] && [ -n "$Z" ]; then
+            unzip -o "$Z" -d unzipped
+          fi
+          G=$(find . -name game.js | head -n 1)
+          if [ -z "$G" ]; then
+            echo "game.js nahi mili. Game ki files ya ZIP upload karein."
+            ls -R
+            exit 1
+          fi
           mkdir www
-          cp index.html style.css game.js manifest.json icon-192.png icon-512.png www/
+          (cd "$(dirname "$G")" && cp index.html style.css game.js manifest.json icon-192.png icon-512.png "$GITHUB_WORKSPACE/www/")
           curl -fL --retry 3 -o www/three.min.js https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js
           sed -i 's#src="https://cdnjs[^"]*three.min.js" crossorigin="anonymous"#src="three.min.js"#' www/index.html
 

@@ -1,1 +1,48 @@
-
+name: Build Apex Loop APK
+on:
+  workflow_dispatch:
+  push:
+    paths: ['ApexLoop_Part*.zip', '.github/workflows/build.yml']
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check secrets
+        env:
+          L: ${{ secrets.UNITY_LICENSE }}
+          E: ${{ secrets.UNITY_EMAIL }}
+          P: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          if [ -z "$L" ] || [ -z "$E" ] || [ -z "$P" ]; then
+            echo "::error::Add secrets UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD"; exit 1
+          fi
+      - name: Unzip newest part
+        run: |
+          ZIP=$(ls ApexLoop_Part*.zip | sort -V | tail -n 1)
+          echo "Using $ZIP"
+          rm -rf ApexLoop
+          unzip -q "$ZIP"
+          test -d ApexLoop/Assets
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: ApexLoop
+          unityVersion: 2022.3.62f1
+          targetPlatform: Android
+          buildMethod: Build.Apk
+          versioning: None
+          allowDirtyBuild: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ApexLoop-APK
+          path: ApexLoop/ApexLoop.apk
+          if-no-files-found: error

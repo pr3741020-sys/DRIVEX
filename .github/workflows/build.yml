@@ -1,94 +1,50 @@
-
-name: Build DRIVEX Android APK
+name: Build APK
 
 on:
-  workflow_dispatch:
   push:
-    paths:
-      - 'DRIVEX.zip'
-      - '.github/workflows/build.yml'
-
-permissions:
-  contents: read
-
-concurrency:
-  group: drivex-android-${{ github.ref }}
-  cancel-in-progress: true
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
   apk:
-    name: Build DRIVEX Android
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Check required secrets
-        env:
-          LICENSE: ${{ secrets.UNITY_LICENSE }}
-          EMAIL: ${{ secrets.UNITY_EMAIL }}
-          PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        run: |
-          if [ -z "$LICENSE" ] || [ -z "$EMAIL" ] || [ -z "$PASSWORD" ]; then
-            echo "::error::Valid Unity Personal License and account credentials are required."
-            exit 1
-          fi
-
-      - name: Extract DRIVEX project
-        run: |
-          test -f DRIVEX.zip || exit 1
-          rm -rf DRIVEX
-          unzip -q DRIVEX.zip
-          test -f DRIVEX/ProjectSettings/ProjectVersion.txt
-          test -d DRIVEX/Assets
-          test -f DRIVEX/Assets/Editor/Build.cs
-          test -f DRIVEX/Assets/Scenes/Main.unity
-
-      - name: Verify Unity version
-        run: |
-          grep -q '^m_EditorVersion: 2022.3.62f1' \
-            DRIVEX/ProjectSettings/ProjectVersion.txt
-
-      - name: Build Android APK
-        uses: game-ci/unity-builder@v4
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+      - uses: actions/setup-node@v7
         with:
-          projectPath: DRIVEX
-          unityVersion: 2022.3.62f1
-          targetPlatform: Android
-          buildMethod: Build.CI
-          versioning: None
-          androidVersionCode: ${{ github.run_number }}
-          allowDirtyBuild: true
+          node-version: 22
+          package-manager-cache: false
 
-      - name: Verify APK
-        run: |
-          APK="DRIVEX/build/Android/DRIVEX.apk"
-
-          if [ ! -s "$APK" ]; then
-            echo "::error::DRIVEX APK was not generated."
-            exit 1
-          fi
-
-          unzip -tq "$APK"
-
-          CONTENTS=$(unzip -Z1 "$APK")
-
-          echo "$CONTENTS" | grep -qx 'AndroidManifest.xml'
-          echo "$CONTENTS" | grep -qx 'lib/armeabi-v7a/libil2cpp.so'
-          echo "$CONTENTS" | grep -qx 'lib/arm64-v8a/libil2cpp.so'
-
-          ls -lh "$APK"
-
-      - name: Upload DRIVEX APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/setup-java@v6
         with:
-          name: DRIVEX-Android-APK
-          path: DRIVEX/build/Android/DRIVEX.apk
-          if-no-files-found: error
-          retention-days: 14
+          distribution: temurin
+          java-version: 21
+
+      - name: Game files taiyaar karein
+        run: |
+          mkdir www
+          cp index.html style.css game.js manifest.json icon-192.png icon-512.png www/
+          curl -fL --retry 3 -o www/three.min.js https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js
+          sed -i 's#src="https://cdnjs[^"]*three.min.js" crossorigin="anonymous"#src="three.min.js"#' www/index.html
+
+      - name: Android project banayein
+        run: |
+          rm -f package.json package-lock.json
+          npm init -y
+          npm install @capacitor/core@8 @capacitor/android@8
+          npm install -D @capacitor/cli@8
+          npx cap init "Sadak Toofan" com.toofan.racing --web-dir www
+          npx cap add android
+          sed -i 's#android:name=".MainActivity"#android:name=".MainActivity" android:screenOrientation="sensorLandscape"#' android/app/src/main/AndroidManifest.xml
+
+      - name: APK build karein
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sadak-toofan-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

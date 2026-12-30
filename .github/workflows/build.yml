@@ -27,8 +27,18 @@ jobs:
 
       - name: Game files taiyaar karein
         run: |
-          Z=$(find . -name 'SADAK_TOOFAN_MEGA_PHASE03_FINAL.zip' | head -n 1)
-          if [ -z "$Z" ]; then echo "SADAK_TOOFAN_MEGA_PHASE03_FINAL.zip upload karein"; exit 1; fi
+          Z=""; BEST=0
+          while IFS= read -r f; do
+            V=$(unzip -p "$f" '*sw.js' 2>/dev/null | grep -o "ow[0-9]*'" | head -n 1 | tr -dc '0-9')
+            echo "ZIP mili: $f (version: ${V:-purana})"
+            if [ "${V:-0}" -gt "$BEST" ]; then BEST=$V; Z=$f; fi
+          done < <(find . -iname '*.zip' -not -path './.git/*')
+          if [ "$BEST" -lt 5 ]; then
+            echo "Nayi ZIP nahi mili. Repository mein ye files hain:"
+            find . -type f -not -path './.git/*' | head -n 50
+            exit 1
+          fi
+          echo "Ye ZIP use hogi: $Z"
           rm -rf unzipped www
           unzip -oq "$Z" -d unzipped
           B=$(find unzipped -name boot.js | head -n 1)

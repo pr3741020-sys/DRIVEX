@@ -27,13 +27,14 @@ jobs:
 
       - name: Game files taiyaar karein
         run: |
-          Z=$(find . -name 'SADAK_TOOFAN_FINAL_FIXED.zip' | head -n 1)
-          if [ -z "$Z" ]; then echo "SADAK_TOOFAN_FINAL_FIXED.zip upload karein"; exit 1; fi
+          Z=$(find . -name 'SADAK_TOOFAN_MEGA_PHASE03_FINAL.zip' | head -n 1)
+          if [ -z "$Z" ]; then echo "SADAK_TOOFAN_MEGA_PHASE03_FINAL.zip upload karein"; exit 1; fi
           rm -rf unzipped www
           unzip -oq "$Z" -d unzipped
           B=$(find unzipped -name boot.js | head -n 1)
           if [ -z "$B" ]; then echo "ZIP purani hai: boot.js nahi mili"; exit 1; fi
           SRC=$(dirname "$B")
+          test -f "$SRC/openworld.js" || { echo "ZIP purani hai: openworld.js nahi mili"; exit 1; }
           mkdir www
           cp "$SRC"/*.js "$SRC"/index.html "$SRC"/style.css "$SRC"/manifest.json "$SRC"/icon-*.png www/
           curl -fL --retry 3 -o www/three.min.js https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js
@@ -43,6 +44,13 @@ jobs:
           done
           grep -q 'id="hplay"' www/index.html
           echo "SRC=$SRC" >> "$GITHUB_ENV"
+
+      - name: Game tests chalayein
+        run: |
+          for t in "$SRC"/tests/*.test.cjs; do
+            echo "== $t"
+            node "$t"
+          done
 
       - name: Android project banayein
         run: |
